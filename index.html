@@ -161,6 +161,15 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 .burst { position: absolute; left: 50%; top: 40px; width: 0; height: 0; z-index: 5; pointer-events: none; }
 .burst span { position: absolute; width: 9px; height: 9px; border-radius: 3px; background: var(--c); opacity: 0; animation: burst 1.6s cubic-bezier(.15,.8,.3,1) forwards; }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(.6); } 70% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) rotate(200deg) scale(1); } }
+.row-new { animation: rowin .5s cubic-bezier(.2,.9,.25,1) backwards, rowglow 1.9s ease-out; border-radius: 12px; }
+@keyframes rowin { from { opacity: 0; transform: translateY(-10px) scale(.98); } }
+@keyframes rowglow { 0% { background: color-mix(in srgb, var(--accent) 20%, transparent); } 100% { background: transparent; } }
+.hero-bump { animation: bump .6s cubic-bezier(.2,.9,.25,1); }
+@keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.018); } 100% { transform: scale(1); } }
+.delta-pop { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); padding: 2px 10px; border-radius: 999px; background: rgba(255,255,255,.18); font-weight: 700; pointer-events: none; animation: deltapop 1.8s ease-out forwards; white-space: nowrap; }
+@keyframes deltapop { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -26px) scale(1); } }
+.toast svg { animation: tick .45s cubic-bezier(.2,1.7,.4,1) .12s backwards; }
+@keyframes tick { from { transform: scale(0) rotate(-40deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 /* Visibilidad responsive propia (no depende del orden de las utilidades de Tailwind) */
@@ -890,6 +899,29 @@ function PeriodBar({ period, setPeriod }) {
                 React.createElement("input", { id: "p-to", type: "date", className: "input", value: period.to, min: period.from, onChange: e => e.target.value && setPeriod({ ...period, to: e.target.value }) }))));
 }
 /* ---------- Fila de movimiento ---------- */
+/* Movimientos recién creados: la fila entra con animación y un destello */
+const freshTx = new Set();
+function markFresh(id) { freshTx.add(id); setTimeout(() => freshTx.delete(id), 3500); }
+/* Anima un número (en céntimos) hasta su nuevo valor; sin animación en la primera carga */
+function useTween(target, ms = 600) {
+    const [v, setV] = useState(target);
+    const from = useRef(target);
+    const raf = useRef(0);
+    useEffect(() => {
+        const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce || from.current === target) {
+            from.current = target;
+            setV(target);
+            return;
+        }
+        const a = from.current, t0 = performance.now();
+        const step = (now) => { const k = Math.min(1, (now - t0) / ms); const e = 1 - Math.pow(1 - k, 3); const cur = Math.round(a + (target - a) * e); from.current = cur; setV(cur); if (k < 1)
+            raf.current = requestAnimationFrame(step); };
+        raf.current = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(raf.current);
+    }, [target]);
+    return v;
+}
 function TxRow({ t, onClick, showAccount = true, viewAccount }) {
     const { data, today } = useStore();
     const cat = data.categories.find(c => c.id === t.categoryId);
@@ -906,7 +938,7 @@ function TxRow({ t, onClick, showAccount = true, viewAccount }) {
             amount = t.amount;
     }
     const sub = t.type === 'transfer' ? (acc ? acc.name : '?') + ' → ' + (to ? to.name : '?') : (cat ? cat.name : 'Sin categoría') + (showAccount && acc ? ' · ' + acc.name : '');
-    return React.createElement("button", { type: "button", onClick: onClick, className: "row w-full flex items-center gap-3 py-3 px-1 text-left" },
+    return React.createElement("button", { type: "button", onClick: onClick, className: 'row w-full flex items-center gap-3 py-3 px-1 text-left' + (freshTx.has(t.id) ? ' row-new' : '') },
         t.type === 'transfer' ? React.createElement(CatBadge, { icon: "ArrowLeftRight", color: "#64748b" }) : React.createElement(CatBadge, { icon: cat ? cat.icon : 'Ellipsis', color: cat ? cat.color : '#94a3b8' }),
         React.createElement("span", { className: "min-w-0 flex-1" },
             React.createElement("span", { className: "block font-medium truncate" }, t.concept),
@@ -1329,6 +1361,16 @@ function Dashboard() {
     const recent = useMemo(() => [...data.txs].sort(sortTx).slice(0, 6), [data.txs]);
     const upcoming = upcomingRecurring(data.recurring, today, 30).slice(0, 4);
     const mr = rangeOf(newPeriod(today)), mt = totalsIn(data.txs, mr, today), monthLeft = mt.income - mt.expense, daysLeft = Math.max(0, diffDays(today, mr.end));
+    const shownLeft = useTween(monthLeft);
+    const prevLeft = useRef(monthLeft);
+    const [flash, setFlash] = useState(null);
+    useEffect(() => { if (prevLeft.current !== monthLeft) {
+        const d = monthLeft - prevLeft.current;
+        prevLeft.current = monthLeft;
+        setFlash({ d, k: Date.now() });
+        const h = setTimeout(() => setFlash(null), 1900);
+        return () => clearTimeout(h);
+    } }, [monthLeft]);
     const first = data.accounts.length === 0;
     const prevLabel = period.kind === 'month' ? 'mes anterior' : period.kind === 'quarter' ? 'trimestre anterior' : period.kind === 'year' ? 'año anterior' : 'periodo anterior';
     if (first)
@@ -1348,15 +1390,17 @@ function Dashboard() {
                     MONTHS[fromISO(today).getMonth()]),
                 React.createElement("h1", { className: "font-display text-2xl md:text-3xl font-semibold" }, "Tu resumen")),
             React.createElement(PeriodBar, { period: period, setPeriod: setPeriod })),
-        React.createElement("section", { className: "card hero p-6 md:p-8 flex flex-col items-center text-center gap-5", "aria-label": "Lo que te queda este mes" },
+        React.createElement("section", { key: flash ? flash.k : 0, className: 'card hero p-6 md:p-8 flex flex-col items-center text-center gap-5' + (flash ? ' hero-bump' : ''), "aria-label": "Lo que te queda este mes" },
             React.createElement("div", { className: "relative w-full flex justify-center" },
                 React.createElement("div", { className: "text-sm font-semibold opacity-80 px-10" },
                     "Te queda este mes \u00B7 ",
                     cap(MONTHS[fromISO(today).getMonth()])),
                 React.createElement("button", { type: "button", className: "icon-btn on-hero absolute right-0 -top-2", onClick: () => S.setPrefs({ hide: !hide }), "aria-label": hide ? 'Mostrar importes' : 'Ocultar importes', "aria-pressed": hide },
                     React.createElement(Icon, { name: hide ? 'EyeOff' : 'Eye', size: 18 }))),
-            React.createElement("div", { className: "w-full" },
-                React.createElement(Money, { cents: monthLeft, size: "xl", className: "font-black heavy", tone: monthLeft < 0 ? 'text-warn-hero' : '' }),
+            React.createElement("div", { className: "w-full relative" },
+                flash && React.createElement("span", { key: flash.k, className: "delta-pop", "aria-hidden": "true" },
+                    React.createElement(Money, { cents: flash.d, sign: true, size: "sm", tone: flash.d < 0 ? 'text-warn-hero' : '' })),
+                React.createElement(Money, { cents: shownLeft, size: "xl", className: "font-black heavy", tone: monthLeft < 0 ? 'text-warn-hero' : '' }),
                 React.createElement("p", { className: "text-xs opacity-80 mt-3" },
                     daysLeft === 0 ? 'Último día del mes' : 'Quedan ' + daysLeft + (daysLeft === 1 ? ' día' : ' días') + ' de mes',
                     " \u00B7 ingresos menos gastos de este mes")),
@@ -2681,7 +2725,8 @@ function App() {
         data, today, hide: base.hide, prefs, persisted: repo.available, repoAvailable: repo.available, setPrefs, toast, go,
         confirm: o => setConf(o), openTx: (tx, preset) => setTxSheet({ tx: tx || null, preset: preset || null, n: Date.now() }),
         balances, total, reserved, free: total - reserved,
-        upsertTx: t => setData(d => ({ ...d, txs: upsert(d.txs, t) })), removeTx: id => setData(d => ({ ...d, txs: d.txs.filter(t => t.id !== id) })),
+        upsertTx: t => { if (!data.txs.some(x => x.id === t.id))
+            markFresh(t.id); setData(d => ({ ...d, txs: upsert(d.txs, t) })); }, removeTx: id => setData(d => ({ ...d, txs: d.txs.filter(t => t.id !== id) })),
         upsertAccount: a => setData(d => ({ ...d, accounts: upsert(d.accounts, a) })),
         removeAccount: id => setData(d => ({ ...d, accounts: d.accounts.filter(a => a.id !== id), txs: d.txs.filter(t => t.accountId !== id && t.toAccountId !== id), recurring: d.recurring.filter(r => r.accountId !== id) })),
         upsertCategory: c => setData(d => ({ ...d, categories: upsert(d.categories, c) })),
