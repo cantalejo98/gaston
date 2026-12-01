@@ -69,6 +69,7 @@
 html, body { min-height: 100%; }
 body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: var(--bg); }
+.heavy { -webkit-text-stroke: 0.05em currentColor; paint-order: stroke fill; stroke-linejoin: round; }
 .num { font-family: var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
 .font-display { font-family: var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
 .gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -742,16 +743,17 @@ const useStore = () => useContext(Ctx);
 /* ---------- Primitivas ---------- */
 function Money({ cents, size = 'md', sign = false, tone = '', className = '' }) {
     const { hide } = useStore();
-    const sizes = { xs: 'text-xs', sm: 'text-sm', md: 'text-base', lg: 'text-2xl', xl: 'text-[2.6rem] leading-none' };
+    const sizes = { xs: 'text-xs', sm: 'text-sm', md: 'text-base', lg: 'text-2xl', xl: 'text-[2.6rem] leading-none', hero: 'leading-none' };
     if (hide)
-        return React.createElement("span", { className: 'num font-semibold tracking-tight ' + sizes[size] + ' ' + tone + ' ' + className, "aria-label": "Importe oculto" }, "\u2022\u2022\u2022\u2022\u2022 \u20AC");
+        return React.createElement("span", { className: 'num font-semibold tracking-tight ' + sizes[size] + ' ' + (size === 'hero' ? 'text-[3rem] md:text-[4.25rem]' : '') + ' ' + tone + ' ' + className, "aria-label": "Importe oculto" }, "\u2022\u2022\u2022\u2022\u2022 \u20AC");
     const p = splitMoney(cents);
+    const hsz = size === 'hero' ? ((p.int + p.dec).length <= 9 ? 'text-[3rem] md:text-[4.25rem]' : 'text-[2.35rem] md:text-[3.5rem]') : '';
     const s = cents < 0 ? '−' : sign && cents > 0 ? '+' : '';
-    return (React.createElement("span", { className: 'num font-semibold tracking-tight whitespace-nowrap ' + sizes[size] + ' ' + tone + ' ' + className },
+    return (React.createElement("span", { className: 'num font-semibold tracking-tight whitespace-nowrap ' + sizes[size] + ' ' + hsz + ' ' + tone + ' ' + className },
         s,
         p.int,
-        React.createElement("span", { className: size === 'xl' || size === 'lg' ? 'opacity-55 text-[0.62em] font-medium' : '' }, p.dec),
-        React.createElement("span", { className: size === 'xl' || size === 'lg' ? 'opacity-55 text-[0.62em] font-medium' : '' }, " \u20AC")));
+        React.createElement("span", { className: size === 'xl' || size === 'lg' || size === 'hero' ? 'opacity-55 text-[0.62em] font-medium' : '' }, p.dec),
+        React.createElement("span", { className: size === 'xl' || size === 'lg' || size === 'hero' ? 'opacity-55 text-[0.62em] font-medium' : '' }, " \u20AC")));
 }
 function CatBadge({ icon, color, size = 40 }) {
     return React.createElement("span", { className: "grid place-items-center rounded-2xl shrink-0", style: { width: size, height: size, background: color + '24', color } },
@@ -1346,19 +1348,19 @@ function Dashboard() {
                     MONTHS[fromISO(today).getMonth()]),
                 React.createElement("h1", { className: "font-display text-2xl md:text-3xl font-semibold" }, "Tu resumen")),
             React.createElement(PeriodBar, { period: period, setPeriod: setPeriod })),
-        React.createElement("section", { className: "card hero p-6 md:p-8 flex flex-col gap-5", "aria-label": "Lo que te queda este mes" },
-            React.createElement("div", { className: "flex items-start justify-between gap-3" },
-                React.createElement("div", { className: "text-sm font-semibold opacity-80" },
+        React.createElement("section", { className: "card hero p-6 md:p-8 flex flex-col items-center text-center gap-5", "aria-label": "Lo que te queda este mes" },
+            React.createElement("div", { className: "relative w-full flex justify-center" },
+                React.createElement("div", { className: "text-sm font-semibold opacity-80 px-10" },
                     "Te queda este mes \u00B7 ",
                     cap(MONTHS[fromISO(today).getMonth()])),
-                React.createElement("button", { type: "button", className: "icon-btn on-hero", onClick: () => S.setPrefs({ hide: !hide }), "aria-label": hide ? 'Mostrar importes' : 'Ocultar importes', "aria-pressed": hide },
+                React.createElement("button", { type: "button", className: "icon-btn on-hero absolute right-0 -top-2", onClick: () => S.setPrefs({ hide: !hide }), "aria-label": hide ? 'Mostrar importes' : 'Ocultar importes', "aria-pressed": hide },
                     React.createElement(Icon, { name: hide ? 'EyeOff' : 'Eye', size: 18 }))),
-            React.createElement("div", null,
-                React.createElement(Money, { cents: monthLeft, size: "xl", className: "font-black", tone: monthLeft < 0 ? 'text-warn-hero' : '' }),
-                React.createElement("p", { className: "text-xs opacity-80 mt-1.5" },
+            React.createElement("div", { className: "w-full" },
+                React.createElement(Money, { cents: monthLeft, size: "xl", className: "font-black heavy", tone: monthLeft < 0 ? 'text-warn-hero' : '' }),
+                React.createElement("p", { className: "text-xs opacity-80 mt-3" },
                     daysLeft === 0 ? 'Último día del mes' : 'Quedan ' + daysLeft + (daysLeft === 1 ? ' día' : ' días') + ' de mes',
                     " \u00B7 ingresos menos gastos de este mes")),
-            React.createElement("div", { className: "grid grid-cols-2 gap-3 max-w-md" },
+            React.createElement("div", { className: "grid grid-cols-2 gap-3 w-full max-w-md text-left" },
                 React.createElement("div", { className: "hero-chip" },
                     React.createElement("span", { className: "text-xs opacity-75 flex items-center gap-1.5" },
                         React.createElement(Icon, { name: "ArrowDownLeft", size: 13 }),
@@ -1369,11 +1371,11 @@ function Dashboard() {
                         React.createElement(Icon, { name: "ArrowUpRight", size: 13 }),
                         "Gastado"),
                     React.createElement(Money, { cents: mt.expense, size: "md" }))),
-            React.createElement("div", { className: "pt-4 border-t border-white/15 flex flex-col gap-2" },
+            React.createElement("div", { className: "pt-4 border-t border-white/15 flex flex-col gap-2 w-full max-w-md" },
                 React.createElement("div", { className: "flex items-baseline justify-between gap-3 text-sm" },
                     React.createElement("span", { className: "opacity-80" }, "Saldo total disponible"),
                     React.createElement(Money, { cents: total, size: "md" })),
-                React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-xs opacity-80" },
+                React.createElement("div", { className: "flex flex-wrap justify-between gap-x-5 gap-y-1 text-xs opacity-80" },
                     React.createElement("span", { className: "flex items-center gap-1.5" },
                         React.createElement(Icon, { name: "Target", size: 13 }),
                         "Reservado en objetivos ",
